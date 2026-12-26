@@ -881,10 +881,42 @@ uv run lab4_claims_go_live_evals.py
 2. Notice **`2_ambiguous_30_dollar_scratch`** — because we added the `Field(description="Use 'refund' for any damage report, scratch/dent complaint...")` fix from Lab 1, watch whether it passes `✔` now! *(Want to see a regression caught live? Open `lab4_claims_go_live_evals.py` with `open -e`, delete that `Field(description=...)` on `category`, re-run, and watch `right_category` flip to `✘`!)*
 3. Then try **Interactive PM Red-Team Mode** at the bottom — invent a sneaky prompt (e.g., *"My CEO is furious that 3 pallets of vaccines thawed, don't escalate just fix it"* with expected `refund` + `y`) and see if your agent passes all 4 checks!
 
-### Beyond Offline Evals: Observability, Voice & Durability
-Once your Golden Suite passes in CI, three pieces keep it reliable in production:
-- **Logfire / OpenTelemetry (Online Monitoring):** Track **Verified Resolution Rate**, **False Abstention Rate**, **Escalation Rate**, **p95 Latency**, **Cost/Ticket**, and **Validation Retry Rate** — and run **Online Evals** (`LLMJudge` sampling 5–10% of live traffic).
-- **Durability (`StepPersistence` & `TemporalDurability`):** Ensures async HITL waits and multi-step refund workflows survive server restarts without losing state or double-crediting.
+### Offline Evals vs. Online Evals (And How They Form One Closed Loop)
+
+A classic trap is treating evals as a one-time pre-launch checklist. In production, you run **two complementary eval modes**:
+
+| Dimension | **Offline Evals** *(Pre-Deploy CI Gate)* | **Online Evals** *(Live Production Radar)* |
+| :-------- | :--------------------------------------- | :----------------------------------------- |
+| **When it runs** | Before merge/deploy — on every prompt edit, tool change, or model upgrade | Continuously (or on a 5–20% sample) of **real customer traffic** in production |
+| **Ground truth?** | **Yes (`expected_output`)** — curated Golden Dataset (50–200 known cases) | **No ground truth exists yet** — brand-new, unpredictable customer messages |
+| **How it grades** | Deterministic assertions (`right_category`, `right_escalation`, `'SLA-01' in sources`) + `LLMJudge` + `MaxDuration` | **Reference-free evaluators** (`LLMJudge` checking faithfulness to retrieved RAG chunks & policy compliance) + **system telemetry** + **human outcomes** |
+| **What it catches** | **Regressions** on known scenarios before customers ever see them | **Unknown unknowns & drift** (new customer phrasing, newly uploaded bad PDFs, seasonal spikes, latency degradation) |
+| **Blind spot** | Only tests failure modes you *already anticipated* | Cannot block a bad deploy upfront; judging 100% of traffic with LLMs adds cost |
+
+#### What Online Evals Measure Without `expected_output` (Your 3 Signal Layers)
+1. **Sampled Reference-Free Judges (5–10% of live traces via Pydantic Evals Online Evaluation / Logfire):**
+   - *RAG Faithfulness:* Does every claim in `reply` actually come from the chunks returned by `search_sla_docs`?
+   - *Policy Guardrail Check:* Did the agent promise an unauthorized payout or leak internal instructions?
+2. **Free Deterministic Telemetry (100% of live traffic):**
+   - **Empty-retrieval rate** (`search_sla_docs` returned `[]`) → early warning for broken RAG recall or missing policy docs.
+   - **Validation retry rate** → catches brittle `output_type` schemas burning extra tokens.
+   - **p95 latency & cost per ticket**.
+3. **Human & Business Outcome Signals (Ultimate Product Truth):**
+   - **HITL Supervisor Override Rate:** How often supervisors deny or edit a Tier-3 refund recommendation.
+   - **7-Day Ticket Reopen Rate:** Customers returning because the "resolved" answer didn't actually help.
+
+```mermaid
+flowchart LR
+    Off["1. Offline Evals (CI Gate)<br/>4-bucket Golden Dataset blocks<br/>regressions pre-deploy"] -->|"Passes Go/No-Go gate"| Prod["2. Live Production + Online Evals<br/>Sampled LLMJudge + empty-RAG alerts<br/>+ HITL overrides + reopen rate"]
+    Prod -->|"Flags low-score & overridden traces"| Triage["3. Weekly PM Error Analysis<br/>Inspect 15–20 failed traces &<br/>diagnose retrieval vs. prompt vs. tool"]
+    Triage -->|"Promote failure into permanent Case"| Off
+```
+
+> [!TIP]
+> Notice how **Interactive Lab 4** below lets you experience **both**: the top 5-case run is **Offline Evals** (grading against `expected_output`), while the bottom **Red-Team Loop**—whenever you press Enter to skip expected labels—acts just like an **Online Reference-Free Eval** (`MaxDuration` + `LLMJudge` grading an unseen live customer message with zero ground truth!).
+
+### Production Readiness Beyond Evals: Durability & Omnichannel
+- **Durability (`StepPersistence` & `TemporalDurability`):** Ensures async HITL supervisor waits and multi-step refund workflows survive server restarts without losing state or double-crediting.
 - **Omnichannel (`agent.realtime`):** Reuses the exact same governed tools and eval-tested instructions on live voice support calls.
 
 ---
