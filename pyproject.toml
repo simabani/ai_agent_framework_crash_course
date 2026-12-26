@@ -1,0 +1,14 @@
+[project]
+name = "ai-agent-framework-crash-course"
+version = "0.1.0"
+description = "Hands-on AI Agent Framework Crash Course (Pydantic AI) with dedicated Engineering and AI PM / Forward Deployment PM tracks."
+readme = "README.md"
+authors = [
+    { name = "Sima Banijamali", email = "209371845+simabani@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic-ai>=2.84.0",
+    "pydantic-ai-harness>=1.0.0",
+    "pydantic-evals>=2.84.0",
+]
