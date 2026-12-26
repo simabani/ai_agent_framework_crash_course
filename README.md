@@ -1,10 +1,15 @@
 # [![AI Agent Framework Crash Course](./docs/banner.svg)](./docs/banner.svg)
 
-A practical, code-first crash course on building, governing, and evaluating production AI agents with **[Pydantic AI](https://pydantic.dev/docs/ai/overview/)**—designed with **two role-tailored tracks**.
+A practical, code-first crash course on building, governing, and evaluating production AI agents, covering two frameworks:
+
+| Framework | What's inside | Status |
+|---|---|---|
+| **[Pydantic AI](https://pydantic.dev/docs/ai/overview/)** | [Two role-tailored tracks](#-choose-your-track-pydantic-ai) with runnable labs | Available |
+| **[OpenAI Agents SDK](./openai_agents/README.md)** | 11-module layout, from starter agent to voice | In progress |
 
 **100% free and runnable.** Pick your track and build a working agent in minutes.
 
-[🚀 Start in 60 seconds](#-start-in-60-seconds) · [🧭 Choose your track](#-choose-your-track)
+[🚀 Start in 60 seconds](#-start-in-60-seconds) · [🧭 Choose your track](#-choose-your-track-pydantic-ai) · [🤖 OpenAI Agents SDK](./openai_agents/README.md)
 
 ---
 
@@ -23,7 +28,7 @@ uv run pydantic_ai/ai_pm_and_fdpm_track/labs/lab2_shipment_claims_rag_hitl.py
 
 ---
 
-## 🧭 Choose your track
+## 🧭 Choose your track (Pydantic AI)
 
 ### 🛠️ Track 1 — [Engineering & Builder Track](./pydantic_ai/engineering_track/COURSE.md) *(~90 min)*
 Build one cohesive **Company HelpDesk Assistant** across 12 bite-sized lessons instead of disconnected toy snippets:
