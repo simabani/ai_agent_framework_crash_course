@@ -16,8 +16,8 @@ A practical, code-first crash course on building, governing, and evaluating prod
 ## 🚀 Start in 60 seconds
 
 ```bash
-git clone https://github.com/simabani/Pydanticai_agent_framework_course.git
-cd Pydanticai_agent_framework_course
+git clone https://github.com/simabani/ai_agent_framework_crash_course.git
+cd ai_agent_framework_crash_course
 uv sync
 export OPENAI_API_KEY="sk-..."
 export PYDANTIC_AI_NO_BANNER=1
