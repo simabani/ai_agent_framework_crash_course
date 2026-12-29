@@ -1,3 +1,10 @@
+👩‍💻 **Built by Sima Banijamali**<br>
+Staff AI Product Manager building governed enterprise AI agents and 0 → 1 AI products.
+
+[LinkedIn](https://www.linkedin.com/in/simaban/) · [Portfolio & Talks](https://simabani.lovable.app/) · [1:1 PM Mentoring](https://topmate.io/simab) · [GitHub @simabani](https://github.com/simabani)
+
+---
+
 # OpenAI Agents SDK Crash Course
 
 An 11-module tour of the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/), one component at a time.
