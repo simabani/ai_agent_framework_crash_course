@@ -461,7 +461,7 @@ def load_audio(filename: str, sample_rate: int = 24000, dtype=np.int16) -> np.nd
 ### Streamed voice
 **What it does:** An ongoing spoken conversation. Reminders and news are fake.
 
-> **Known issue:** Fails as written: `StreamedAudioInput` has `add_audio`, not `push_audio`.
+> **Tip:** Use headphones so the agent does not hear its own voice.
 
 Run from the `openai_agents` folder:
 ```bash
@@ -472,6 +472,7 @@ uv run --extra voice 11_voice/streamed/agent.py
 ```python
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
@@ -698,10 +699,11 @@ class VoiceSessionManager:
                     print("\n🛑 Session cancelled")
                 finally:
                     # Cleanup
-                    streamed_input.finish()
+                    # Fixed: None marks the end of the audio
+                    await streamed_input.add_audio(None)
                     self.is_running = False
     
-    # 6. Microphone in. Fails: push_audio should be add_audio
+    # 6. Microphone in (use headphones so the agent does not hear itself)
     async def _process_audio_input(self, recorder: StreamedAudioRecorder, streamed_input: StreamedAudioInput):
         """Process incoming audio from the microphone."""
         print("🎤 Listening for audio input...")
@@ -711,7 +713,8 @@ class VoiceSessionManager:
                 audio_chunk = recorder.get_audio_chunk()
                 if audio_chunk is not None:
                     # Push audio to the pipeline
-                    streamed_input.push_audio(audio_chunk)
+                    # Fixed: the method is add_audio, and it must be awaited
+                    await streamed_input.add_audio(audio_chunk)
             
             # Small delay to prevent busy waiting
             await asyncio.sleep(0.01)
@@ -1069,7 +1072,7 @@ def load_audio(filename: str, sample_rate: int = 24000, dtype=np.int16) -> np.nd
 ### Realtime voice
 **What it does:** A live voice assistant with transfer to billing support. Its tools return fixed text.
 
-> **Known issue:** Does not work as a voice app: it never sends microphone audio or plays output, and only the `error` event name matches.
+> **Tip:** Use headphones, and allow your terminal to use the microphone.
 
 Run from the `openai_agents` folder:
 ```bash
@@ -1080,10 +1083,12 @@ uv run --extra voice 11_voice/realtime/agent.py
 ```python
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 import asyncio
 import os
 
 # 1. Imports
+import sounddevice as sd
 from agents import function_tool
 from agents.realtime import RealtimeAgent, RealtimeRunner, realtime_handoff
 from dotenv import load_dotenv
@@ -1110,7 +1115,8 @@ def get_realtime_model_settings():
     return {
         "model_name": os.getenv("OPENAI_REALTIME_MODEL", DEFAULT_REALTIME_MODEL),
         "voice": "alloy",
-        "modalities": ["text", "audio"],
+        # Fixed: request one output type; audio replies still come with a transcript
+        "modalities": ["audio"],
         "input_audio_transcription": {
             "model": "gpt-transcribe"
         },
@@ -1155,14 +1161,40 @@ agent = RealtimeAgent(
     ]
 )
 
-# 5. Start a session
+# 5. Audio helpers (added: the original never sent microphone audio or played replies)
+SAMPLE_RATE = 24000  # the API's default 16-bit mono format
+BLOCK = 2400  # 100 ms of audio
+
+
+async def send_microphone(session):
+    """Send microphone audio to the session"""
+    loop = asyncio.get_running_loop()
+    chunks: asyncio.Queue[bytes] = asyncio.Queue()
+
+    def on_audio(indata, frames, time, status):
+        loop.call_soon_threadsafe(chunks.put_nowait, bytes(indata))
+
+    with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
+                           blocksize=BLOCK, callback=on_audio):
+        while True:
+            await session.send_audio(await chunks.get())
+
+
+async def play_speaker(replies):
+    """Play reply audio without blocking the event loop"""
+    with sd.RawOutputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16") as speaker:
+        while True:
+            await asyncio.to_thread(speaker.write, await replies.get())
+
+
+# 6. Start a session
 async def main():
     """Basic realtime session example"""
     load_dotenv()
-    
+
     print("🎙️ Basic Realtime Voice Agent")
     print("=" * 40)
-    
+
     # Set up the runner with basic configuration
     runner = RealtimeRunner(
         starting_agent=agent,
@@ -1170,38 +1202,62 @@ async def main():
             "model_settings": get_realtime_model_settings()
         }
     )
-    
+
     # Start the session
     print("Starting realtime session...")
     session = await runner.run()
-    
-    print("Session started! Speak naturally - agent will respond in real-time.")
-    print("Try: 'What's the weather in Paris?' or 'Book appointment tomorrow at 2pm'")
-    print("Press Ctrl+C to end")
-    print("-" * 40)
-    
-    # Handle session events
+
     async with session:
+        print("Session started! Speak naturally, ideally with headphones.")
+        print("Try: 'What's the weather in Paris?' or 'Book appointment tomorrow at 2pm'")
+        print("Press Ctrl+C to end")
+        print("-" * 40)
+
+        replies: asyncio.Queue[bytes] = asyncio.Queue()
+        tasks = [
+            asyncio.create_task(send_microphone(session)),
+            asyncio.create_task(play_speaker(replies)),
+        ]
+        transcript = ""
         try:
+            # 7. Events
             async for event in session:
-                # Handle key event types
-                # 6. Events. Only 'error' matches, and no audio is sent or played
-                if event.type == "response.audio_transcript.done":
-                    print(f"🤖 Assistant: {event.transcript}")
-                    
-                elif event.type == "conversation.item.input_audio_transcription.completed":
-                    print(f"👤 User: {event.transcript}")
-                    
-                elif event.type == "response.function_call_arguments.done":
-                    print(f"🔧 Tool called: {event.name}")
-                    
+                if event.type == "audio":
+                    data = event.audio.data
+                    # Queue in small pieces so an interruption can stop playback
+                    for start in range(0, len(data), BLOCK * 2):
+                        replies.put_nowait(data[start:start + BLOCK * 2])
+
+                elif event.type == "audio_interrupted":
+                    while not replies.empty():
+                        replies.get_nowait()
+
+                elif event.type == "tool_start":
+                    print(f"🔧 Tool called: {event.tool.name}")
+
+                elif event.type == "handoff":
+                    print(f"🔄 Transferred to {event.to_agent.name}")
+
+                elif event.type == "raw_model_event":
+                    if event.data.type == "input_audio_transcription_completed":
+                        print(f"👤 User: {event.data.transcript}")
+                    elif event.data.type == "transcript_delta":
+                        transcript += event.data.delta
+                    elif event.data.type == "turn_ended" and transcript:
+                        print(f"🤖 Assistant: {transcript}")
+                        transcript = ""
+
                 elif event.type == "error":
                     print(f"❌ Error: {event.error}")
                     break
-                    
-        except KeyboardInterrupt:
-            print("\n⏹️ Session ended")
+        finally:
+            for task in tasks:
+                task.cancel()
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n⏹️ Session ended")
 ```

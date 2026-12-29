@@ -27,8 +27,6 @@ Build a first agent and run it.
 ### Personal assistant
 **What it does:** A general helper. Ask a question such as "How can I improve my productivity?" and get a short, practical answer. It has no tools, memory or private data.
 
-> **Known issue:** The streaming function fails as written: `async for` over `run_streamed(...)` raises `TypeError`. The SDK docs iterate `.stream_events()`.
-
 Run from the `openai_agents` folder:
 ```bash
 uv run 01_starter_agent/agent.py
@@ -38,9 +36,12 @@ uv run 01_starter_agent/agent.py
 ```python
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
+
+from openai.types.responses import ResponseTextDeltaEvent
 
 # 1. Imports: Agent defines it, Runner runs it
 from agents import Agent, Runner
@@ -82,17 +83,19 @@ async def async_example():
     result = await Runner.run(root_agent, "Hello, how does async execution work?")
     return result.final_output
 
-# 3c. Streaming. Fails as written: the loop needs .stream_events()
+# 3c. Streaming: loop over result.stream_events()
 async def streaming_example():
     """Streaming execution example"""
     response_text = ""
-    async for event in Runner.run_streamed(root_agent, "Tell me about streaming execution"):
-        if hasattr(event, 'content') and event.content:
-            response_text += event.content
+    result = Runner.run_streamed(root_agent, "Tell me about streaming execution")
+    async for event in result.stream_events():
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+            response_text += event.data.delta
     return response_text
 
 # ---- Run it (added; not in the original file) ----
 if __name__ == "__main__":
     print(sync_example())
     print(asyncio.run(async_example()))
+    print(asyncio.run(streaming_example()))
 ```

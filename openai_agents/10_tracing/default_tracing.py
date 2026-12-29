@@ -1,11 +1,12 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
 
 # 1. Imports
-from agents import Agent, Runner
+from agents import Agent, Runner, trace
 import asyncio
 
 # Create agent for tracing demonstrations
@@ -19,8 +20,14 @@ root_agent = Agent(
     """
 )
 
+# Fixed: a result has no run_id, so wrap the run in trace() to get its trace ID
+async def run_with_trace_id(prompt):
+    with trace("Tracing Demo") as current_trace:
+        result = await Runner.run(root_agent, prompt)
+    return result, current_trace.trace_id
+
 # Example 1: Basic automatic tracing
-# 3. Automatic tracing. Fails at result.run_id
+# 3. Basic tracing and the trace ID
 async def basic_automatic_tracing():
     """Demonstrates default tracing that happens automatically"""
     
@@ -29,13 +36,12 @@ async def basic_automatic_tracing():
     print("View traces at: https://platform.openai.com/traces")
     
     # Single agent run - creates one trace automatically
-    result = await Runner.run(
-        root_agent,
+    result, trace_id = await run_with_trace_id(
         "Explain what tracing means in software development."
     )
     
     print(f"Response: {result.final_output}")
-    print(f"Trace ID: {result.run_id}")  # Each run gets a unique ID
+    print(f"Trace ID: {trace_id}")  # Each trace gets a unique ID
     print("Check the OpenAI Traces dashboard to see this execution!")
     
     return result
@@ -49,18 +55,16 @@ async def multiple_separate_traces():
     print("Each Runner.run() call creates a separate trace")
     
     # First trace
-    result1 = await Runner.run(
-        root_agent,
+    result1, trace_id1 = await run_with_trace_id(
         "What are the benefits of monitoring software?"
     )
-    print(f"Trace 1 ID: {result1.run_id}")
+    print(f"Trace 1 ID: {trace_id1}")
     
     # Second trace (separate from first)
-    result2 = await Runner.run(
-        root_agent,
+    result2, trace_id2 = await run_with_trace_id(
         "How do you debug performance issues?"
     )
-    print(f"Trace 2 ID: {result2.run_id}")
+    print(f"Trace 2 ID: {trace_id2}")
     
     print("Two separate traces created - each with its own workflow view")
     
@@ -79,13 +83,12 @@ async def trace_structure_demo():
     print("• Metadata and context")
     
     # Create a run that will generate rich trace data
-    result = await Runner.run(
-        root_agent,
+    result, trace_id = await run_with_trace_id(
         "List 3 key components of observability and explain each briefly."
     )
     
     print(f"Response generated: {len(result.final_output)} characters")
-    print(f"Trace contains rich data for run: {result.run_id}")
+    print(f"Trace contains rich data: {trace_id}")
     
     # Show what type of information is captured
     print("\nIn the trace dashboard, you'll see:")
@@ -113,16 +116,15 @@ async def tracing_configuration():
         run_config=RunConfig(tracing_disabled=True)
     )
     
-    print(f"Run completed without tracing: {result_no_trace.run_id}")
+    print(f"Run completed without tracing: {result_no_trace.final_output}")
     print("(This run won't appear in traces dashboard)")
     
     print("\nRunning with normal tracing...")
-    result_with_trace = await Runner.run(
-        root_agent,
+    result_with_trace, trace_id = await run_with_trace_id(
         "This run will be traced normally."
     )
     
-    print(f"Run completed with tracing: {result_with_trace.run_id}")
+    print(f"Run completed with tracing: {trace_id}")
     print("(This run will appear in traces dashboard)")
     
     return result_no_trace, result_with_trace

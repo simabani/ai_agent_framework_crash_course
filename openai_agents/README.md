@@ -55,7 +55,7 @@ uv run 01_starter_agent/agent.py
 ```
 
 ## Status of the code
-The examples were checked for Python syntax only. They have not been run against the OpenAI API. Some are known not to work as written; each module README says which and why.
+Calls that failed with `openai-agents` 0.30.0 (the version in `uv.lock`) have been fixed and checked with the mypy type checker. The examples have not been run against the OpenAI API, so model names, account access and audio devices are untested.
 
 ## Credits and license
-The examples are adapted from the [OpenAI SDK crash course](https://github.com/Shubhamsaboo/awesome-llm-apps/tree/76363247e13628b41ef4e348cdab52ccdbc1177b/ai_agent_framework_crash_course/openai_sdk_crash_course) in Shubham Saboo's `awesome-llm-apps`, under the [Apache License 2.0](./LICENSE). Changes: files renamed and reorganized, section comments added, `.env` loading added, run blocks added where missing, and in one example the tools merged into the agent file.
+The examples are adapted from the [OpenAI SDK crash course](https://github.com/Shubhamsaboo/awesome-llm-apps/tree/76363247e13628b41ef4e348cdab52ccdbc1177b/ai_agent_framework_crash_course/openai_sdk_crash_course) in Shubham Saboo's `awesome-llm-apps`, under the [Apache License 2.0](./LICENSE). Changes: files renamed and reorganized, section comments added, `.env` loading added, run blocks added where missing, broken calls fixed, and in one example the tools merged into the agent file.

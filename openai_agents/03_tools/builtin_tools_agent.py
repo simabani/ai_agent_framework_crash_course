@@ -1,13 +1,13 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
 
 # ---- 1. Imports ----
-from agents import Agent
-# Fails here: there is no agents.tools module
-from agents.tools import WebSearchTool, CodeInterpreterTool
+# Fixed: the hosted tools are imported from agents
+from agents import Agent, Runner, WebSearchTool, CodeInterpreterTool
 
 # ---- 2. Agent ----
 # Create an agent with built-in OpenAI tools
@@ -33,6 +33,14 @@ root_agent = Agent(
     3. Provide clear explanations of results
     """,
     # ---- 3. Hosted tools: OpenAI runs them, you write no function ----
-    # CodeInterpreterTool() also fails: it requires a tool_config argument
-    tools=[WebSearchTool(), CodeInterpreterTool()]
+    # Fixed: CodeInterpreterTool needs a tool_config saying where the code runs
+    tools=[
+        WebSearchTool(),
+        CodeInterpreterTool(tool_config={"type": "code_interpreter", "container": {"type": "auto"}}),
+    ]
 )
+
+# ---- Run it (added; not in the original file) ----
+if __name__ == "__main__":
+    result = Runner.run_sync(root_agent, "What's the latest news about AI, and what is 15% of 200?")
+    print(result.final_output)

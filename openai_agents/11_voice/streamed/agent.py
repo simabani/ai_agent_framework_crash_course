@@ -1,5 +1,6 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
@@ -226,10 +227,11 @@ class VoiceSessionManager:
                     print("\n🛑 Session cancelled")
                 finally:
                     # Cleanup
-                    streamed_input.finish()
+                    # Fixed: None marks the end of the audio
+                    await streamed_input.add_audio(None)
                     self.is_running = False
     
-    # 6. Microphone in. Fails: push_audio should be add_audio
+    # 6. Microphone in (use headphones so the agent does not hear itself)
     async def _process_audio_input(self, recorder: StreamedAudioRecorder, streamed_input: StreamedAudioInput):
         """Process incoming audio from the microphone."""
         print("🎤 Listening for audio input...")
@@ -239,7 +241,8 @@ class VoiceSessionManager:
                 audio_chunk = recorder.get_audio_chunk()
                 if audio_chunk is not None:
                     # Push audio to the pipeline
-                    streamed_input.push_audio(audio_chunk)
+                    # Fixed: the method is add_audio, and it must be awaited
+                    await streamed_input.add_audio(audio_chunk)
             
             # Small delay to prevent busy waiting
             await asyncio.sleep(0.01)

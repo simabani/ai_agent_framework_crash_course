@@ -1,5 +1,6 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
@@ -24,6 +25,10 @@ analysis_agent = Agent(
     instructions="You analyze information and provide insights.",
     model=OPENAI_MODEL,
 )
+
+# Fixed: spans have no add_event, so record details in the span's data
+def add_event(span, name, details):
+    span.span_data.data[name] = details
 
 # Example 1: Custom trace for multi-step workflow
 # 3. Several runs in one trace
@@ -63,7 +68,7 @@ async def multi_step_workflow_trace():
     return research_result, analysis_result, summary_result
 
 # Example 2: Custom spans for business logic
-# 4. Mark business steps. Fails at add_event
+# 4. Mark business steps
 async def custom_spans_demo():
     """Shows how to add custom spans for monitoring business logic"""
     
@@ -76,8 +81,8 @@ async def custom_spans_demo():
             print("Preparing data...")
             # Simulate data processing
             await asyncio.sleep(0.1)
-            prep_span.add_event("Data loaded", {"records": 100})
-            prep_span.add_event("Data validated", {"errors": 0})
+            add_event(prep_span, "Data loaded", {"records": 100})
+            add_event(prep_span, "Data validated", {"errors": 0})
             
         # Custom span for agent processing
         with custom_span("AI Processing") as ai_span:
@@ -86,7 +91,7 @@ async def custom_spans_demo():
                 research_agent,
                 "Summarize the importance of data quality in AI systems."
             )
-            ai_span.add_event("Processing complete", {
+            add_event(ai_span, "Processing complete", {
                 "output_length": len(result.final_output),
                 "model_used": OPENAI_MODEL
             })
@@ -95,8 +100,8 @@ async def custom_spans_demo():
         with custom_span("Post Processing") as post_span:
             print("Post-processing results...")
             await asyncio.sleep(0.1)
-            post_span.add_event("Results formatted", {"format": "text"})
-            post_span.add_event("Quality check passed", {"score": 0.95})
+            add_event(post_span, "Results formatted", {"format": "text"})
+            add_event(post_span, "Quality check passed", {"score": 0.95})
     
     print(f"Document processing trace: {doc_trace.trace_id}")
     print("Custom spans provide detailed workflow visibility!")
@@ -118,14 +123,14 @@ async def hierarchical_spans():
             # Nested span for inventory check
             with custom_span("Inventory Check") as inventory_span:
                 await asyncio.sleep(0.05)
-                inventory_span.add_event("Stock verified", {"available": True})
+                add_event(inventory_span, "Stock verified", {"available": True})
             
             # Nested span for payment validation
             with custom_span("Payment Validation") as payment_span:
                 await asyncio.sleep(0.05)
-                payment_span.add_event("Payment authorized", {"amount": 99.99})
+                add_event(payment_span, "Payment authorized", {"amount": 99.99})
             
-            validation_span.add_event("Order validated", {"order_id": "ORD-12345"})
+            add_event(validation_span, "Order validated", {"order_id": "ORD-12345"})
         
         with custom_span("AI Recommendation Generation") as rec_span:
             print("Generating recommendations...")
@@ -133,15 +138,15 @@ async def hierarchical_spans():
                 research_agent,
                 "What are good complementary products for a wireless headset purchase?"
             )
-            rec_span.add_event("Recommendations generated", {
+            add_event(rec_span, "Recommendations generated", {
                 "count": 3,
                 "confidence": 0.89
             })
         
         with custom_span("Order Completion") as completion_span:
             print("Completing order...")
-            completion_span.add_event("Shipping scheduled", {"tracking": "TRK-789"})
-            completion_span.add_event("Email sent", {"type": "confirmation"})
+            add_event(completion_span, "Shipping scheduled", {"tracking": "TRK-789"})
+            add_event(completion_span, "Email sent", {"type": "confirmation"})
     
     print(f"E-commerce order trace: {order_trace.trace_id}")
     print("Hierarchical spans show detailed operation breakdown!")
@@ -168,7 +173,9 @@ async def trace_metadata_demo():
             research_agent,
             "How do I reset my password?"
         )
-        trace1.add_event("Initial inquiry processed", {"category": "password_reset"})
+        # Fixed: a trace has no add_event, so add a span inside it
+        with custom_span("Initial inquiry processed", {"category": "password_reset"}):
+            pass
     
     # Follow-up interaction in same conversation
     with trace(
@@ -180,7 +187,8 @@ async def trace_metadata_demo():
             analysis_agent,
             f"Based on this password reset request, what additional security measures should we recommend? Context: {result1.final_output}"
         )
-        trace2.add_event("Follow-up completed", {"recommendations_provided": True})
+        with custom_span("Follow-up completed", {"recommendations_provided": True}):
+            pass
     
     print(f"Conversation traces: {trace1.trace_id}, {trace2.trace_id}")
     print(f"Grouped under conversation: {conversation_id}")

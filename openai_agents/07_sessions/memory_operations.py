@@ -1,5 +1,6 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
@@ -19,6 +20,15 @@ root_agent = Agent(
     """
 )
 
+# Fixed: stored items differ in shape. Replies keep their text in a list,
+# and some items (such as tool calls) have no role at all
+def describe(item):
+    role = item.get("role") or item.get("type", "item")
+    content = item.get("content", "")
+    if isinstance(content, list):
+        content = " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return role, str(content)
+
 # Example 1: Basic memory operations - get_items()
 # 3. Read and add history
 async def basic_memory_operations():
@@ -37,8 +47,9 @@ async def basic_memory_operations():
     print(f"\n📋 Session Memory Inspection (get_items()):")
     print(f"   Total items in session: {len(items)}")
     for i, item in enumerate(items, 1):
-        content_preview = item['content'][:50] + "..." if len(item['content']) > 50 else item['content']
-        print(f"   {i}. [{item['role']}]: {content_preview}")
+        role, content = describe(item)
+        content_preview = content[:50] + "..." if len(content) > 50 else content
+        print(f"   {i}. [{role}]: {content_preview}")
     
     # Demonstrate add_items() - manually add conversation items
     print(f"\n➕ Adding Custom Items (add_items()):")
@@ -79,12 +90,12 @@ async def conversation_corrections():
     # Remove assistant's response using pop_item()
     assistant_item = await session.pop_item()
     if assistant_item:
-        print(f"   ↩️  Removed assistant response: {assistant_item['content'][:50]}...")
+        print(f"   ↩️  Removed assistant response: {describe(assistant_item)[1][:50]}...")
     
     # Remove user's original question using pop_item()
     user_item = await session.pop_item()
     if user_item:
-        print(f"   ↩️  Removed user question: {user_item['content']}")
+        print(f"   ↩️  Removed user question: {describe(user_item)[1]}")
     
     print(f"📊 Items after corrections: {len(await session.get_items())}")
     
@@ -157,8 +168,9 @@ async def memory_inspection():
     recent_items = await session.get_items(limit=3)
     print(f"   Last 3 items (out of full conversation):")
     for i, item in enumerate(recent_items, 1):
-        content_preview = item['content'][:60] + "..." if len(item['content']) > 60 else item['content']
-        print(f"   {i}. [{item['role']}]: {content_preview}")
+        role, content = describe(item)
+        content_preview = content[:60] + "..." if len(content) > 60 else content
+        print(f"   {i}. [{role}]: {content_preview}")
     
     # Compare with full conversation
     all_items = await session.get_items()
@@ -167,8 +179,8 @@ async def memory_inspection():
     print(f"   Recent items retrieved: {len(recent_items)}")
     
     # Count items by role
-    user_items = [item for item in all_items if item['role'] == 'user']
-    assistant_items = [item for item in all_items if item['role'] == 'assistant']
+    user_items = [item for item in all_items if item.get('role') == 'user']
+    assistant_items = [item for item in all_items if item.get('role') == 'assistant']
     print(f"   User messages: {len(user_items)}")
     print(f"   Assistant responses: {len(assistant_items)}")
     

@@ -27,8 +27,6 @@ See what happened during a run.
 ### Default tracing
 **What it does:** Produces traces you can view at platform.openai.com/traces.
 
-> **Known issue:** Fails as written: `RunResult` has no `run_id`.
-
 Run from the `openai_agents` folder:
 ```bash
 uv run 10_tracing/default_tracing.py
@@ -38,12 +36,13 @@ uv run 10_tracing/default_tracing.py
 ```python
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
 
 # 1. Imports
-from agents import Agent, Runner
+from agents import Agent, Runner, trace
 import asyncio
 
 # Create agent for tracing demonstrations
@@ -57,8 +56,14 @@ root_agent = Agent(
     """
 )
 
+# Fixed: a result has no run_id, so wrap the run in trace() to get its trace ID
+async def run_with_trace_id(prompt):
+    with trace("Tracing Demo") as current_trace:
+        result = await Runner.run(root_agent, prompt)
+    return result, current_trace.trace_id
+
 # Example 1: Basic automatic tracing
-# 3. Automatic tracing. Fails at result.run_id
+# 3. Basic tracing and the trace ID
 async def basic_automatic_tracing():
     """Demonstrates default tracing that happens automatically"""
     
@@ -67,13 +72,12 @@ async def basic_automatic_tracing():
     print("View traces at: https://platform.openai.com/traces")
     
     # Single agent run - creates one trace automatically
-    result = await Runner.run(
-        root_agent,
+    result, trace_id = await run_with_trace_id(
         "Explain what tracing means in software development."
     )
     
     print(f"Response: {result.final_output}")
-    print(f"Trace ID: {result.run_id}")  # Each run gets a unique ID
+    print(f"Trace ID: {trace_id}")  # Each trace gets a unique ID
     print("Check the OpenAI Traces dashboard to see this execution!")
     
     return result
@@ -87,18 +91,16 @@ async def multiple_separate_traces():
     print("Each Runner.run() call creates a separate trace")
     
     # First trace
-    result1 = await Runner.run(
-        root_agent,
+    result1, trace_id1 = await run_with_trace_id(
         "What are the benefits of monitoring software?"
     )
-    print(f"Trace 1 ID: {result1.run_id}")
+    print(f"Trace 1 ID: {trace_id1}")
     
     # Second trace (separate from first)
-    result2 = await Runner.run(
-        root_agent,
+    result2, trace_id2 = await run_with_trace_id(
         "How do you debug performance issues?"
     )
-    print(f"Trace 2 ID: {result2.run_id}")
+    print(f"Trace 2 ID: {trace_id2}")
     
     print("Two separate traces created - each with its own workflow view")
     
@@ -117,13 +119,12 @@ async def trace_structure_demo():
     print("• Metadata and context")
     
     # Create a run that will generate rich trace data
-    result = await Runner.run(
-        root_agent,
+    result, trace_id = await run_with_trace_id(
         "List 3 key components of observability and explain each briefly."
     )
     
     print(f"Response generated: {len(result.final_output)} characters")
-    print(f"Trace contains rich data for run: {result.run_id}")
+    print(f"Trace contains rich data: {trace_id}")
     
     # Show what type of information is captured
     print("\nIn the trace dashboard, you'll see:")
@@ -151,16 +152,15 @@ async def tracing_configuration():
         run_config=RunConfig(tracing_disabled=True)
     )
     
-    print(f"Run completed without tracing: {result_no_trace.run_id}")
+    print(f"Run completed without tracing: {result_no_trace.final_output}")
     print("(This run won't appear in traces dashboard)")
     
     print("\nRunning with normal tracing...")
-    result_with_trace = await Runner.run(
-        root_agent,
+    result_with_trace, trace_id = await run_with_trace_id(
         "This run will be traced normally."
     )
     
-    print(f"Run completed with tracing: {result_with_trace.run_id}")
+    print(f"Run completed with tracing: {trace_id}")
     print("(This run will appear in traces dashboard)")
     
     return result_no_trace, result_with_trace
@@ -186,8 +186,6 @@ if __name__ == "__main__":
 ### Custom tracing
 **What it does:** Labels multi-step demo workflows with traces and spans.
 
-> **Known issue:** Fails as written: traces and spans have no `add_event`.
-
 > **Known issue:** Scores are hard-coded, and the order steps are simulated.
 
 Run from the `openai_agents` folder:
@@ -199,6 +197,7 @@ uv run 10_tracing/custom_tracing.py
 ```python
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
@@ -223,6 +222,10 @@ analysis_agent = Agent(
     instructions="You analyze information and provide insights.",
     model=OPENAI_MODEL,
 )
+
+# Fixed: spans have no add_event, so record details in the span's data
+def add_event(span, name, details):
+    span.span_data.data[name] = details
 
 # Example 1: Custom trace for multi-step workflow
 # 3. Several runs in one trace
@@ -262,7 +265,7 @@ async def multi_step_workflow_trace():
     return research_result, analysis_result, summary_result
 
 # Example 2: Custom spans for business logic
-# 4. Mark business steps. Fails at add_event
+# 4. Mark business steps
 async def custom_spans_demo():
     """Shows how to add custom spans for monitoring business logic"""
     
@@ -275,8 +278,8 @@ async def custom_spans_demo():
             print("Preparing data...")
             # Simulate data processing
             await asyncio.sleep(0.1)
-            prep_span.add_event("Data loaded", {"records": 100})
-            prep_span.add_event("Data validated", {"errors": 0})
+            add_event(prep_span, "Data loaded", {"records": 100})
+            add_event(prep_span, "Data validated", {"errors": 0})
             
         # Custom span for agent processing
         with custom_span("AI Processing") as ai_span:
@@ -285,7 +288,7 @@ async def custom_spans_demo():
                 research_agent,
                 "Summarize the importance of data quality in AI systems."
             )
-            ai_span.add_event("Processing complete", {
+            add_event(ai_span, "Processing complete", {
                 "output_length": len(result.final_output),
                 "model_used": OPENAI_MODEL
             })
@@ -294,8 +297,8 @@ async def custom_spans_demo():
         with custom_span("Post Processing") as post_span:
             print("Post-processing results...")
             await asyncio.sleep(0.1)
-            post_span.add_event("Results formatted", {"format": "text"})
-            post_span.add_event("Quality check passed", {"score": 0.95})
+            add_event(post_span, "Results formatted", {"format": "text"})
+            add_event(post_span, "Quality check passed", {"score": 0.95})
     
     print(f"Document processing trace: {doc_trace.trace_id}")
     print("Custom spans provide detailed workflow visibility!")
@@ -317,14 +320,14 @@ async def hierarchical_spans():
             # Nested span for inventory check
             with custom_span("Inventory Check") as inventory_span:
                 await asyncio.sleep(0.05)
-                inventory_span.add_event("Stock verified", {"available": True})
+                add_event(inventory_span, "Stock verified", {"available": True})
             
             # Nested span for payment validation
             with custom_span("Payment Validation") as payment_span:
                 await asyncio.sleep(0.05)
-                payment_span.add_event("Payment authorized", {"amount": 99.99})
+                add_event(payment_span, "Payment authorized", {"amount": 99.99})
             
-            validation_span.add_event("Order validated", {"order_id": "ORD-12345"})
+            add_event(validation_span, "Order validated", {"order_id": "ORD-12345"})
         
         with custom_span("AI Recommendation Generation") as rec_span:
             print("Generating recommendations...")
@@ -332,15 +335,15 @@ async def hierarchical_spans():
                 research_agent,
                 "What are good complementary products for a wireless headset purchase?"
             )
-            rec_span.add_event("Recommendations generated", {
+            add_event(rec_span, "Recommendations generated", {
                 "count": 3,
                 "confidence": 0.89
             })
         
         with custom_span("Order Completion") as completion_span:
             print("Completing order...")
-            completion_span.add_event("Shipping scheduled", {"tracking": "TRK-789"})
-            completion_span.add_event("Email sent", {"type": "confirmation"})
+            add_event(completion_span, "Shipping scheduled", {"tracking": "TRK-789"})
+            add_event(completion_span, "Email sent", {"type": "confirmation"})
     
     print(f"E-commerce order trace: {order_trace.trace_id}")
     print("Hierarchical spans show detailed operation breakdown!")
@@ -367,7 +370,9 @@ async def trace_metadata_demo():
             research_agent,
             "How do I reset my password?"
         )
-        trace1.add_event("Initial inquiry processed", {"category": "password_reset"})
+        # Fixed: a trace has no add_event, so add a span inside it
+        with custom_span("Initial inquiry processed", {"category": "password_reset"}):
+            pass
     
     # Follow-up interaction in same conversation
     with trace(
@@ -379,7 +384,8 @@ async def trace_metadata_demo():
             analysis_agent,
             f"Based on this password reset request, what additional security measures should we recommend? Context: {result1.final_output}"
         )
-        trace2.add_event("Follow-up completed", {"recommendations_provided": True})
+        with custom_span("Follow-up completed", {"recommendations_provided": True}):
+            pass
     
     print(f"Conversation traces: {trace1.trace_id}, {trace2.trace_id}")
     print(f"Grouped under conversation: {conversation_id}")

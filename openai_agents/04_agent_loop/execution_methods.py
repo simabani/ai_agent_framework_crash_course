@@ -1,8 +1,11 @@
 # Adapted from Shubham Saboo's awesome-llm-apps (Apache-2.0).
 # Added: section comments, .env loading and, where the original had none, a run block.
+# Changed: fixed calls that failed with openai-agents 0.30.0.
 # Added: loads OPENAI_API_KEY from the .env file
 from dotenv import load_dotenv
 load_dotenv()
+
+from openai.types.responses import ResponseTextDeltaEvent
 
 # 1. Imports
 from agents import Agent, Runner
@@ -39,16 +42,17 @@ async def async_execution_example():
     return result.final_output
 
 # Example 3: Streaming execution
-# 3c. Streaming. Fails as written: the loop needs .stream_events()
+# 3c. Streaming: loop over result.stream_events()
 async def streaming_execution_example():
     """Demonstrates Runner.run_streamed() - real-time streaming"""
     full_response = ""
     
-    async for event in Runner.run_streamed(root_agent, "Write a detailed explanation of streaming execution"):
+    result = Runner.run_streamed(root_agent, "Write a detailed explanation of streaming execution")
+    async for event in result.stream_events():
         # Handle streaming events as they arrive
-        if hasattr(event, 'content') and event.content:
-            full_response += event.content
-            print(event.content, end='', flush=True)  # Print in real-time
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+            full_response += event.data.delta
+            print(event.data.delta, end='', flush=True)  # Print in real-time
     
     print()  # New line after streaming
     return full_response
@@ -57,3 +61,4 @@ async def streaming_execution_example():
 if __name__ == "__main__":
     print(sync_execution_example())
     print(asyncio.run(async_execution_example()))
+    asyncio.run(streaming_execution_example())
