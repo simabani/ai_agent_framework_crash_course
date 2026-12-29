@@ -11,4 +11,8 @@ wheels/
 
 # Secrets and local data
 .env
+.env.*
+!.env.example
 *.sqlite3
+*.db
+*.wav

@@ -5,7 +5,7 @@ A practical, code-first crash course on building, governing, and evaluating prod
 | Framework | What's inside | Status |
 |---|---|---|
 | **[Pydantic AI](https://pydantic.dev/docs/ai/overview/)** | [Two role-tailored tracks](#-choose-your-track-pydantic-ai) with runnable labs | Available |
-| **[OpenAI Agents SDK](./openai_agents/README.md)** | 11-module layout, from starter agent to voice | In progress |
+| **[OpenAI Agents SDK](./openai_agents/README.md)** | 11 modules with examples, from starter agent to voice | Available |
 
 **100% free and runnable.** Pick your track and build a working agent in minutes.
 
