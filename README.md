@@ -47,7 +47,9 @@ Scope, govern, red-team, and evaluate an enterprise **B2B Logistics Support & Cl
 ---
 
 ## ⚠️ Terms of use
-This course and its agents are for **educational purposes only**. My writing, course material and changes to the code are © Sima Banijamali, all rights reserved. **They may not be sold or used without my written permission.** Third-party code stays under its own license (see the [OpenAI Agents SDK credits](./openai_agents/README.md#credits-and-license)).
+This course is a personal side project that I build on my own.
+
+You're welcome to read it and learn from it, for **educational purposes only**. **Please don't reuse or sell my work without my written permission.** My writing, course material and code changes are © Sima Banijamali, all rights reserved. Third-party code keeps its own license (see the [OpenAI Agents SDK credits](./openai_agents/README.md#credits-and-license)).
 
 ## 👩‍💻 Built by Sima Banijamali
 
